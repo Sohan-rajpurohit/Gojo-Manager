@@ -646,7 +646,8 @@ async def chat_broadcast(c: Gojo, m: Message):
 async def cleeeen(c:Gojo,m:Message):
     x = await m.reply_text("Cleaning the database...")
     try:
-        z = await clean_my_db(c,True,m.from_user.id)
+        dry = len(m.command) > 1 and m.command[1].lower() == "dry"
+        z = await clean_my_db(c,True,m.from_user.id, dry_run=dry)
         try:
             await x.delete()
         except Exception:

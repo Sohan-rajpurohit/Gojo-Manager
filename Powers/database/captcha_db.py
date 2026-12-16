@@ -33,6 +33,11 @@ class Captcha(MongoDB):
             self.chat_info["max_attempts"] = attempts
             return self.update({"_id": self.chat_id}, {"max_attempts": attempts})
 
+    def set_mode(self, mode: str):
+        with INSERTION_LOCK:
+            self.chat_info["mode"] = mode
+            return self.update({"_id": self.chat_id}, {"mode": mode})
+
     def set_action(self, action: str):
         with INSERTION_LOCK:
             self.chat_info["action"] = action
@@ -45,6 +50,7 @@ class Captcha(MongoDB):
             data.setdefault("timeout", 120)
             data.setdefault("max_attempts", 3)
             data.setdefault("action", "kick")
+            data.setdefault("mode", "button")
             return data
         data = {
             "_id": self.chat_id,
@@ -52,6 +58,7 @@ class Captcha(MongoDB):
             "timeout": 120,
             "max_attempts": 3,
             "action": "kick",
+            "mode": "button",
         }
         self.insert_one(data)
         LOGGER.info(f"Initialized Captcha Document for chat {self.chat_id}")

@@ -24,10 +24,11 @@ from Powers.utils.custom_filters import command
 from Powers.vars import Config
 
 
-async def clean_my_db(c:Gojo,is_cmd=False, id=None):
+async def clean_my_db(c:Gojo,is_cmd=False, id=None, dry_run=False):
     to_clean = list()
     chats_list = Chats.list_chats_by_id()
     to_clean.clear()
+    skipped = 0
     start = time.time()
     for chats in chats_list:
         try:
@@ -37,28 +38,41 @@ async def clean_my_db(c:Gojo,is_cmd=False, id=None):
         except UserNotParticipant:
             to_clean.append(chats)
         except Exception as e:
+            # A transient error (network/flood) must never delete a
+            # chat's data: log, skip this chat, keep sweeping.
             LOGGER.error(e)
             LOGGER.error(format_exc())
-            if not is_cmd:
-                return e
-            else:
-                to_clean.append(chats)
-    for i in to_clean:
-        Approve(i).clean_approve()
-        Blacklist(i).clean_blacklist()
-        Chats.remove_chat(i)
-        Disabling(i).clean_disable()
-        Filters().rm_all_filters(i)
-        Floods().rm_flood(i)
-        Greetings(i).clean_greetings()
-        Notes().rm_all_notes(i)
-        NotesSettings().clean_notes(i)
-        Pins(i).clean_pins()
-        Reporting(i).clean_reporting()
-        Warns(i).clean_warn()
-        WarnSettings(i).clean_warns()
+            skipped += 1
+            continue
+    failed = 0
+    if not dry_run:
+        for i in to_clean:
+            try:
+                Approve(i).clean_approve()
+                Blacklist(i).clean_blacklist()
+                Chats.remove_chat(i)
+                Disabling(i).clean_disable()
+                Filters().rm_all_filters(i)
+                Floods().rm_flood(i)
+                Greetings(i).clean_greetings()
+                Notes().rm_all_notes(i)
+                NotesSettings().clean_notes(i)
+                Pins(i).clean_pins()
+                Reporting(i).clean_reporting()
+                Warns(i).clean_warn()
+                WarnSettings(i).clean_warns()
+                # Newer collections keyed by _id=chat_id / chat_id field.
+                from Powers.database import Powers_main_db
+                for coll in ("captcha_chats", "granular_locks", "message_locks",
+                             "rules", "antiraid", "advanced_antispam"):
+                    Powers_main_db[coll].delete_one({"_id": i})
+                Powers_main_db["scheduled_messages"].delete_many({"chat_id": i})
+            except Exception as e:
+                failed += 1
+                LOGGER.error(e)
+                LOGGER.error(format_exc())
     x = len(to_clean)
-    txt = f"#INFO\n\nCleaned db:\nTotal chats removed: {x}"
+    txt = f"#INFO\n\nCleaned db:\nTotal chats removed: {0 if dry_run else x}\nWould remove: {x if dry_run else 0}\nSkipped (errors): {skipped}\nFailed: {failed}"
     to_clean.clear()
     nums = time.time()-start
     if is_cmd:

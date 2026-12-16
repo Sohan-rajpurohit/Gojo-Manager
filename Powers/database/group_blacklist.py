@@ -5,6 +5,7 @@ from Powers.database.chats_db import Chats
 
 INSERTION_LOCK = RLock()
 BLACKLIST_CHATS = []
+_LOADED = False
 
 
 class GroupBlacklist(MongoDB):
@@ -14,6 +15,19 @@ class GroupBlacklist(MongoDB):
 
     def __init__(self) -> None:
         super().__init__(self.db_name)
+        # Load once per process: the watcher checks this list, and it
+        # used to be empty after every restart, so blacklisted chats
+        # were only honoured until the bot restarted.
+        global _LOADED
+        if not _LOADED:
+            _LOADED = True
+            try:
+                for doc in self.find_all() or []:
+                    if doc["_id"] not in BLACKLIST_CHATS:
+                        BLACKLIST_CHATS.append(doc["_id"])
+                BLACKLIST_CHATS.sort()
+            except Exception:
+                pass
 
     def add_chat(self, chat_id: int):
         with INSERTION_LOCK:
@@ -22,14 +36,16 @@ class GroupBlacklist(MongoDB):
                 Chats.remove_chat(chat_id)  # Delete chat from database
             except KeyError:
                 pass
-            BLACKLIST_CHATS.append(chat_id)
+            if chat_id not in BLACKLIST_CHATS:
+                BLACKLIST_CHATS.append(chat_id)
             BLACKLIST_CHATS.sort()
             return self.insert_one({"_id": chat_id, "blacklist": True})
 
     def remove_chat(self, chat_id: int):
         with INSERTION_LOCK:
             global BLACKLIST_CHATS
-            BLACKLIST_CHATS.remove(chat_id)
+            if chat_id in BLACKLIST_CHATS:
+                BLACKLIST_CHATS.remove(chat_id)
             BLACKLIST_CHATS.sort()
             return self.delete_one({"_id": chat_id})
 

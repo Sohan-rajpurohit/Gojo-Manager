@@ -2,6 +2,9 @@ from datetime import datetime
 from Powers import TIME_ZONE
 from Powers.database import MongoDB
 
+_TTL_INDEX_DONE = False
+
+
 class AuditLogs(MongoDB):
     # Keep raw audit events bounded while retaining the per-chat configuration
     # document. TTL only applies to documents that contain created_at.
@@ -10,11 +13,17 @@ class AuditLogs(MongoDB):
     def __init__(self, chat_id):
         super().__init__("audit_logs")
         self.chat_id = chat_id
-        self.collection.create_index(
-            "created_at",
-            expireAfterSeconds=self.RETENTION_SECONDS,
-            name="audit_events_ttl_90d",
-        )
+        global _TTL_INDEX_DONE
+        if not _TTL_INDEX_DONE:
+            _TTL_INDEX_DONE = True
+            try:
+                self.collection.create_index(
+                    "created_at",
+                    expireAfterSeconds=self.RETENTION_SECONDS,
+                    name="audit_events_ttl_90d",
+                )
+            except Exception:
+                pass
     def get_settings(self):
         doc = self.collection.find_one({"_id": self.chat_id})
         return doc or {"_id": self.chat_id, "enabled": False, "log_chat_id": None}

@@ -89,7 +89,7 @@ async def cleanwlcm(_, m: Message):
             db.set_current_cleanwelcome_settings(False)
             await m.reply_text("Turned off!")
             return
-        await m.reply_text("what are you trying to do ??")
+        await m.reply_text("Usage: on or off, e.g. /cleanwelcome on")
         return
     await m.reply_text(f"Current settings:- {status}")
     return
@@ -110,7 +110,7 @@ async def cleangdbye(_, m: Message):
             db.set_current_cleangoodbye_settings(False)
             await m.reply_text("Turned off!")
             return
-        await m.reply_text("what are you trying to do ??")
+        await m.reply_text("Usage: on or off, e.g. /cleanwelcome on")
         return
     await m.reply_text(f"Current settings:- {status}")
     return
@@ -119,22 +119,31 @@ async def cleangdbye(_, m: Message):
 @Gojo.on_message(command("cleanservice") & admin_filter)
 async def cleanservice(_, m: Message):
     db = Greetings(m.chat.id)
-    status = db.get_current_cleanservice_settings()
-    args = m.text.split(" ", 1)
-
-    if len(args) >= 2:
-        if args[1].lower() == "on":
-            db.set_current_cleanservice_settings(True)
-            await m.reply_text("Turned on!")
-            return
-        if args[1].lower() == "off":
-            db.set_current_cleanservice_settings(False)
-            await m.reply_text("Turned off!")
-            return
-        await m.reply_text("what are you trying to do ??")
+    kinds = ("join", "left", "pin", "title", "photo", "other")
+    args = m.text.split()[1:]
+    if not args:
+        types = db.get_cleanservice_types()
+        legacy = db.get_current_cleanservice_settings()
+        lines = ["Clean service settings:"]
+        for kind in kinds:
+            state = types.get(kind, legacy)
+            lines.append(f"• {kind}: {'on' if state else 'off'}")
+        lines.append("\nUsage: /cleanservice on|off, or /cleanservice <type> on|off")
+        await m.reply_text("\n".join(lines))
         return
-    await m.reply_text(f"Current settings:- {status}")
-    return
+    if args[0].lower() in {"on", "off"} and len(args) == 1:
+        status = args[0].lower() == "on"
+        db.set_current_cleanservice_settings(status)
+        for kind in kinds:
+            db.set_cleanservice_type(kind, status)
+        await m.reply_text(f"Clean service turned {'on' if status else 'off'} for all types.")
+        return
+    if len(args) == 2 and args[0].lower() in kinds and args[1].lower() in {"on", "off"}:
+        kind, status = args[0].lower(), args[1].lower() == "on"
+        db.set_cleanservice_type(kind, status)
+        await m.reply_text(f"Clean service for {kind} turned {'on' if status else 'off'}.")
+        return
+    await m.reply_text("Usage: /cleanservice on|off, or /cleanservice <join|left|pin|title|photo|other> on|off")
 
 
 @Gojo.on_message(command("setwelcome") & admin_filter & bot_admin_filter)
@@ -237,9 +246,20 @@ async def resetwlcm(_, m: Message):
 @Gojo.on_message(filters.service & filters.group, group=59)
 async def cleannnnn(_, m: Message):
     db = Greetings(m.chat.id)
-    clean = db.get_current_cleanservice_settings()
+    if m.new_chat_members:
+        kind = "join"
+    elif m.left_chat_member:
+        kind = "left"
+    elif m.pinned_message:
+        kind = "pin"
+    elif m.new_chat_title:
+        kind = "title"
+    elif m.new_chat_photo or m.delete_chat_photo:
+        kind = "photo"
+    else:
+        kind = "other"
     try:
-        if clean:
+        if db.should_clean_service(kind):
             await m.delete()
     except Exception:
         pass
@@ -458,7 +478,7 @@ async def welcome(c: Gojo, m: Message):
             db.set_current_welcome_settings(False)
             await m.reply_text("Turned off!")
             return
-        await m.reply_text("what are you trying to do ??")
+        await m.reply_text("Usage: on or off, e.g. /cleanwelcome on")
         return
     await m.reply_text(
         f"""Current welcome settings:-
@@ -509,7 +529,7 @@ async def goodbye(c: Gojo, m: Message):
             db.set_current_goodbye_settings(False)
             await m.reply_text("Turned off!")
             return
-        await m.reply_text("what are you trying to do ??")
+        await m.reply_text("Usage: on or off, e.g. /cleanwelcome on")
         return
     await m.reply_text(
         f"""Current Goodbye settings:-
@@ -553,7 +573,7 @@ Customize your group's welcome / goodbye messages that can be personalised in mu
 • /cleangoodbye <on/off> : Shows or sets the current clean goodbye settings.
 
 **Cleaner:**
-• /cleanservice <on/off> : Use it to clean all service messages automatically or to view current status.
+• /cleanservice <on/off> : Clean service messages; per type: /cleanservice <join|left|pin|title|photo|other> on|off. Bare /cleanservice shows current settings.
 
 **Format**
 Variables: `{first}`, `{last}`, `{fullname}`, `{username}`, `{mention}`, `{id}`, `{count}`, `{chatname}`.

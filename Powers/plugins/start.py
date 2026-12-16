@@ -54,13 +54,13 @@ async def close_admin_callback(c: Gojo, q: CallbackQuery):
         return
     if user_status not in {CMS.OWNER, CMS.ADMINISTRATOR}:
         await q.answer(
-            "You're not even an admin, don't try this explosive shit!",
+            "Only the group owner can use this button.",
             show_alert=True,
         )
         return
     if user_status != CMS.OWNER:
         await q.answer(
-            "You're just an admin, not owner\nStay in your limits!",
+            "Only the group owner can use this button.",
             show_alert=True,
         )
         return
@@ -156,7 +156,7 @@ async def start(c: Gojo, m: Message):
                     return
         try:
             cpt = f"""
-Hey [{m.from_user.first_name}](http://t.me/{m.from_user.username})! I am Gojo Saturo Manager✨.
+Hey [{m.from_user.first_name}](http://t.me/{m.from_user.username})! I am Gojo Satoru Manager✨.
 I'm here to help you manage your groups!
 Hit /help to find out more about how to use me in my full potential!
 """
@@ -174,7 +174,7 @@ Hit /help to find out more about how to use me in my full potential!
         [
           [
             InlineKeyboardButton(
-              "Connect me to pm", 
+              "🔗 Connect me to PM", 
               url=f"https://t.me/{Config.BOT_USERNAME.lstrip('@')}?start={make_connect_payload(m.chat.id)}",
             ),
           ],
@@ -183,7 +183,7 @@ Hit /help to find out more about how to use me in my full potential!
         
       await m.reply_photo(
         photo=str(choice(StartPic)),
-        caption="I'm alive :3",
+        caption="I'm alive and ready to manage this group. Tap below to connect me to PM, or use /help.",
         reply_markup=kb,
         quote=True,
       )
@@ -194,7 +194,7 @@ Hit /help to find out more about how to use me in my full potential!
 async def start_back(_, q: CallbackQuery):
     try:
         cpt = f"""
-Hey [{q.from_user.first_name}](http://t.me/{q.from_user.username})! I am  Gojo Saturo Manager✨.
+Hey [{q.from_user.first_name}](http://t.me/{q.from_user.username})! I am  Gojo Satoru Manager✨.
 I'm here to help you manage your groups!
 Hit /help to find out more about how to use me in my full potential!
 """
@@ -215,13 +215,13 @@ async def commands_menu(_, q: CallbackQuery):
     keyboard = ikb(ou, True)
     try:
         cpt = f"""
-Hey **[{q.from_user.first_name}](http://t.me/{q.from_user.username})**! I am  Gojo Saturo Manager✨.
+Hey **[{q.from_user.first_name}](http://t.me/{q.from_user.username})**! I am  Gojo Satoru Manager✨.
 I'm here to help you manage your groups!
 Commands available:
 × /start: Start the bot
-× /help: Give's you this message.
+× /help: Show this help menu.
 
-You can use `$` and `!` in placec of `/` as your prefix handler
+You can use `$` and `!` in place of `/` as your prefix handler
 """
 
         await q.edit_message_caption(
@@ -255,7 +255,11 @@ async def help_menu(_, m: Message):
         help_msg, help_kb = await get_help_msg(m, help_option)
 
         if not help_msg:
-            LOGGER.error(f"No help_msg found for help_option - {help_option}!!")
+            await m.reply_text(
+                f"I don't have a help section called <code>{help_option}</code>. "
+                "Use /help to see all sections.",
+                quote=True,
+            )
             return
 
         LOGGER.info(
@@ -263,9 +267,10 @@ async def help_menu(_, m: Message):
         )
 
         if m.chat.type == ChatType.PRIVATE:
-            if len(help_msg) >= 1026:
+            if len(help_msg) > 1024:
                 await m.reply_text(
-                    help_msg, parse_mode=enums.ParseMode.MARKDOWN, quote=True
+                    help_msg, parse_mode=enums.ParseMode.MARKDOWN, quote=True,
+                    reply_markup=help_kb,
                 )
             else:
                 await m.reply_photo(
@@ -285,7 +290,7 @@ async def help_menu(_, m: Message):
                     [
                       InlineKeyboardButton(
                         "Help",
-                        url=f"t.me/{Config.BOT_USERNAME}?start={help_option}",
+                        url=f"https://t.me/{Config.BOT_USERNAME}?start={help_option}",
                         ),
                     ],
                   ],
@@ -297,18 +302,18 @@ async def help_menu(_, m: Message):
             ou = await gen_cmds_kb(m)
             keyboard = ikb(ou, True)
             msg = f"""
-Hey **[{m.from_user.first_name}](http://t.me/{m.from_user.username})**!I am  Gojo Saturo Manager✨.
+Hey **[{m.from_user.first_name}](http://t.me/{m.from_user.username})**!I am  Gojo Satoru Manager✨.
 I'm here to help you manage your groups!
 Commands available:
 × /start: Start the bot
-× /help: Give's you this message."""
+× /help: Show this help menu."""
         else:
             keyboard = InlineKeyboardMarkup(
               [
                 [
                   InlineKeyboardButton(
                     "Help", 
-                    url=f"t.me/{Config.BOT_USERNAME}?start=start_help",
+                    url=f"https://t.me/{Config.BOT_USERNAME}?start=start_help",
                   ),
                 ],
               ],
@@ -357,6 +362,9 @@ async def give_curr_info(c: Gojo, q: CallbackQuery):
 async def get_module_info(c: Gojo, q: CallbackQuery):
     module = q.data.split(".", 1)[1]
 
+    if f"plugins.{module}" not in HELP_COMMANDS:
+        await q.answer("This menu is outdated. Send /help for a fresh one.", show_alert=True)
+        return
     help_msg = HELP_COMMANDS[f"plugins.{module}"]["help_msg"]
 
     help_kb = HELP_COMMANDS[f"plugins.{module}"]["buttons"]

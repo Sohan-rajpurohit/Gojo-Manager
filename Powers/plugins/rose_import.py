@@ -82,6 +82,7 @@ def _apply_db_operations(chat_id, operations):
     existing = 0
     pending = []
     errors = []
+    rose_media = []
 
     filters_db = Filters()
     notes_db = Notes()
@@ -101,9 +102,12 @@ def _apply_db_operations(chat_id, operations):
                     payload["text"],
                     payload["msgtype"],
                     payload["fileid"],
+                    source="rose",
                 )
                 if added:
                     counts[target] = counts.get(target, 0) + 1
+                    if payload["fileid"]:
+                        rose_media.append(payload["name"])
                 else:
                     existing += 1
             elif target == "note":
@@ -225,7 +229,7 @@ def _apply_db_operations(chat_id, operations):
         except Exception as exc:
             LOGGER.exception(f"Rose import: applying {target} failed")
             errors.append(f"{target}: {exc}")
-    return counts, existing, pending, errors
+    return counts, existing, pending, errors, rose_media
 
 
 async def _apply_permission_locks(c, chat_id, pending):
@@ -374,7 +378,7 @@ async def _import_rose_for_chat(c, m: Message, chat_id: int, chat_title=None):
         return
 
     try:
-        counts, existing, pending, errors = await asyncio.to_thread(
+        counts, existing, pending, errors, rose_media = await asyncio.to_thread(
             _apply_db_operations, chat_id, converted["operations"]
         )
         if pending:
@@ -390,6 +394,14 @@ async def _import_rose_for_chat(c, m: Message, chat_id: int, chat_title=None):
         return
 
     title = chat_title or getattr(m.chat, "title", None) or str(chat_id)
+    if rose_media:
+        names = ", ".join(f"<code>{n}</code>" for n in rose_media[:20])
+        extra = f" (+{len(rose_media) - 20} more)" if len(rose_media) > 20 else ""
+        converted["warnings"].append(
+            "Media filters imported with Rose file IDs may not send from "
+            f"Gojo: {names}{extra}. Check with /checkfilters and repair by "
+            "replying to the sticker/photo with /refilter &lt;keyword&gt;."
+        )
     await m.reply_text(
         _build_summary(
             title,

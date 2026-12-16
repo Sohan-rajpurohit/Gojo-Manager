@@ -119,13 +119,13 @@ async def unpinall_calllback(c: Gojo, q: CallbackQuery):
         return
     if user_status not in {CMS.OWNER, CMS.ADMINISTRATOR}:
         await q.answer(
-            "You're not even an admin, don't try this explosive shit!",
+            "Only group admins can use this.",
             show_alert=True,
         )
         return
     if user_status != CMS.OWNER:
         await q.answer(
-            "You're just an admin, not owner\nStay in your limits!",
+            "Only the group owner can confirm this.",
             show_alert=True,
         )
         return

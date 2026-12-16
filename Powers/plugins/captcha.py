@@ -76,8 +76,9 @@ async def captcha_settings(c: Gojo, m: Message):
     if not args:
         s = db.get_settings()
         await m.reply_text(
-            f"CAPTCHA settings:\n• Enabled: {s['enabled']}\n• Timeout: {s['timeout']}s\n"
-            f"• Max attempts: {s['max_attempts']}\n• Failure action: {s['action']}"
+            f"CAPTCHA settings:\n• Enabled: {s['enabled']}\n• Mode: {s.get('mode', 'button')}\n"
+            f"• Timeout: {s['timeout']}s\n• Max attempts: {s['max_attempts']}\n"
+            f"• Failure action: {s['action']}"
         )
         return
     action = args[0].lower()
@@ -87,11 +88,11 @@ async def captcha_settings(c: Gojo, m: Message):
     elif action == "status":
         s = db.get_settings()
         await m.reply_text(
-            f"CAPTCHA: {'ON' if s['enabled'] else 'OFF'} | timeout={s['timeout']}s | "
-            f"attempts={s['max_attempts']} | action={s['action']}"
+            f"CAPTCHA: {'ON' if s['enabled'] else 'OFF'} | mode={s.get('mode', 'button')} | "
+            f"timeout={s['timeout']}s | attempts={s['max_attempts']} | action={s['action']}"
         )
     else:
-        await m.reply_text("Usage: /captcha on|off|status")
+        await m.reply_text("Usage: /captcha on|off|status (mode: /captchamode button|math)")
 
 
 @Gojo.on_message(command("captchatime") & admin_filter & bot_admin_filter)
@@ -144,6 +145,22 @@ async def captcha_action(_, m: Message):
     await m.reply_text(f"CAPTCHA failure action set to {action}.")
 
 
+@Gojo.on_message(command("captchamode") & admin_filter & bot_admin_filter)
+async def captcha_mode(_, m: Message):
+    db = Captcha(m.chat.id)
+    if len(m.command) < 2:
+        await m.reply_text(
+            f"Current mode: {db.get_settings().get('mode', 'button')} (button|math)"
+        )
+        return
+    mode = m.command[1].lower()
+    if mode not in {"button", "math"}:
+        await m.reply_text("Mode must be button or math.")
+        return
+    db.set_mode(mode)
+    await m.reply_text(f"CAPTCHA mode set to {mode}.")
+
+
 @Gojo.on_chat_member_updated(filters.group, group=68)
 async def captcha_join(c: Gojo, member):
     if not member.new_chat_member or member.old_chat_member:
@@ -165,10 +182,26 @@ async def captcha_join(c: Gojo, member):
     except RPCError:
         return
 
-    numbers = [1, 2, 3, 4]
-    correct = secrets.choice(numbers)
+    mode = settings.get("mode", "button")
+    if mode == "math":
+        a, b = secrets.randbelow(8) + 2, secrets.randbelow(8) + 2
+        correct = a + b
+        options = {correct, correct + 1, correct - 1, correct + 2}
+        while len(options) < 4:
+            options.add(correct + secrets.randbelow(5) + 3)
+        numbers = list(options)
+        secrets.SystemRandom().shuffle(numbers)
+        prompt = f"what is {a} + {b}?"
+    else:
+        numbers = [1, 2, 3, 4]
+        correct = secrets.choice(numbers)
+        secrets.SystemRandom().shuffle(numbers)
+        prompt = f"press the button with number {correct}"
     token = secrets.token_hex(6)
     key = (member.chat.id, user.id)
+    old_task = TIMEOUT_TASKS.pop(key, None)
+    if old_task:
+        old_task.cancel()
     PENDING[key] = {
         "token": token, "correct": correct, "attempts": 0,
         "max_attempts": settings["max_attempts"], "permissions": permissions,
@@ -180,7 +213,7 @@ async def captcha_join(c: Gojo, member):
     try:
         msg = await c.send_message(
             member.chat.id,
-            f"🛡️ {user.mention}, verify that you're human by pressing the correct button below.\n\n"
+            f"🛡️ {user.mention}, verify that you're human: {prompt}.\n\n"
             f"You have {settings['timeout']} seconds.",
             reply_markup=InlineKeyboardMarkup(buttons),
         )
@@ -190,6 +223,12 @@ async def captcha_join(c: Gojo, member):
         )
     except RPCError:
         PENDING.pop(key, None)
+        try:
+            await c.restrict_chat_member(
+                member.chat.id, user.id, _permissions(permissions)
+            )
+        except RPCError:
+            pass
 
 
 @Gojo.on_callback_query(filters.regex(r"^captcha:"))
@@ -226,7 +265,7 @@ async def captcha_callback(c: Gojo, q: CallbackQuery):
 
 
 __PLUGIN__ = "captcha"
-__alt_name__ = ["captcha", "captchatime", "captchamaxattempts", "captchaaction"]
+__alt_name__ = ["captcha", "captchatime", "captchamaxattempts", "captchaaction", "captchamode"]
 
 __HELP__ = """
 **CAPTCHA Verification**
@@ -238,6 +277,7 @@ Restricts new members until they pass a button CAPTCHA.
 • /captchatime <seconds>
 • /captchamaxattempts <number>
 • /captchaaction kick|ban
+• /captchamode button|math
 
-**Default:** disabled, 120s timeout, 3 attempts, kick on failure.
+**Default:** disabled, button mode, 120s timeout, 3 attempts, kick on failure.
 """

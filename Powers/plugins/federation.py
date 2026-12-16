@@ -230,7 +230,7 @@ async def fed_ban_list(_, m: Message):
 
 @Gojo.on_message(filters.new_chat_members & filters.group, 17)
 async def enforce_fed_bans(c: Gojo, m: Message):
-    feds = [f for f in db.find_all() if m.chat.id in f.get("chats", [])]
+    feds = list(db.collection.find({"chats": m.chat.id}))
     if not feds:
         return
     for member in m.new_chat_members:

@@ -9,6 +9,7 @@ from html import escape
 
 from pyrogram import filters
 from pyrogram.enums import ChatMemberStatus as CMS, ChatType
+from pyrogram.errors import MessageNotModified
 from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from Powers import LOGGER
@@ -58,7 +59,7 @@ CATEGORIES = {
             ("🌊 Anti-Flood", "Configure flood detection and its response.", "/setflood, /flood, /floodaction"),
             ("🚨 Anti-Raid", "Configure raid detection, mode, timing and action.", "/antiraid, /raidmode, /raidtime, /raidactiontime"),
             ("🤖 Auto-Raid", "Configure automatic raid protection thresholds/actions.", "/autoantiraid, /setautoantiraid"),
-            ("🧩 CAPTCHA", "Verify new members before allowing them to participate.", "/captcha, /captchatime, /captchamaxattempts, /captchaaction"),
+            ("🧩 CAPTCHA", "Verify new members before allowing them to participate.", "/captcha, /captchamode, /captchatime, /captchamaxattempts, /captchaaction"),
             ("🛡️ Advanced Anti-Spam", "Configure burst/duplicate detection and its response.", "/antispam, /spamlimit, /spamduplicates, /spamaction, /spammactiontime, /spamdelete"),
         ],
     ),
@@ -66,7 +67,7 @@ CATEGORIES = {
         "📝 Content",
         "Configure automatic replies, blocked content and group information.",
         [
-            ("🔎 Filters", "Create and remove automatic keyword responses.", "/filter, /stop, /filters, /rmallfilters"),
+            ("🔎 Filters", "Create and remove automatic keyword responses.", "/filter, /stop, /filters, /checkfilters, /refilter, /rmallfilters"),
             ("🚫 Blacklist", "Manage blocked words and phrases.", "/addblacklist, /unblacklist, /blacklist, /rmallblacklist"),
             ("📌 Notes", "Store and manage reusable replies/media for the group.", "/save, /get, /notes, /clear, /clearall"),
             ("📜 Rules", "Set, view and clear the group's rules.", "/setrules, /rules, /clearrules, /privrules"),
@@ -234,12 +235,19 @@ async def _resolve_chat(client, user_id, chat_id=None):
     return chat if member.status in {CMS.OWNER, CMS.ADMINISTRATOR} else None
 
 
+async def _safe_edit(message, text, reply_markup=None):
+    try:
+        await message.edit_text(text, reply_markup=reply_markup)
+    except MessageNotModified:
+        pass
+
+
 async def _show_home(message, chat):
     # _current_summary gathers from many collections synchronously; run it
     # in a worker thread so rendering the panel never blocks the event
     # loop (audit H1).
     summary = await asyncio.to_thread(_current_summary, chat.id)
-    await message.edit_text(
+    await _safe_edit(message,
         "⚙️ <b>Group Settings</b>\n\n"
         f"<b>Group:</b> {escape(chat.title or str(chat.id))}\n"
         f"<b>ID:</b> <code>{chat.id}</code>\n\n"
@@ -252,7 +260,7 @@ async def _show_home(message, chat):
 
 async def _show_category(message, chat, category):
     title, description, _ = CATEGORIES[category]
-    await message.edit_text(
+    await _safe_edit(message,
         f"{title}\n\n<b>{escape(chat.title or str(chat.id))}</b>\n\n"
         f"{description}\n\nSelect a setting:",
         reply_markup=_category_keyboard(category),
@@ -614,7 +622,7 @@ async def _show_item(message, chat, category, index, client=None):
     else:
         status = "Current state unavailable."
     controls = await asyncio.to_thread(_control_rows, chat.id, category, index, name)
-    await message.edit_text(
+    await _safe_edit(message,
         f"{name}\n\n"
         f"<b>Group:</b> {escape(chat.title or str(chat.id))}\n"
         f"<b>Current state:</b>\n{status}\n\n"
@@ -779,6 +787,7 @@ async def group_settings_callback(client: Gojo, query: CallbackQuery):
         await asyncio.to_thread(_apply_control, chat.id, key, desired == "on")
         await _show_item(query.message, chat, category, index, client)
         await query.answer("Updated")
+        return
     elif action in {"warnmode", "blaction"} and len(parts) == 5:
         category = parts[2]
         try:
@@ -797,6 +806,7 @@ async def group_settings_callback(client: Gojo, query: CallbackQuery):
         await asyncio.to_thread(_apply_control, chat.id, action, value)
         await _show_item(query.message, chat, category, index, client)
         await query.answer("Updated")
+        return
     elif action == "refresh" and len(parts) == 4:
         category = parts[2]
         try:

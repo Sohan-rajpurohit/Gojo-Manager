@@ -19,6 +19,7 @@ class Filters(MongoDB):
         filter_reply: str,
         msgtype: int = Types.TEXT,
         fileid="",
+        source="gojo",
     ):
         with INSERTION_LOCK:
             # Database update
@@ -32,6 +33,15 @@ class Filters(MongoDB):
                     "filter_reply": filter_reply,
                     "msgtype": msgtype,
                     "fileid": fileid,
+                    "source": source,
+                    # Media file ids are bot-scoped: Rose-imported media
+                    # may not send from Gojo until re-saved here.
+                    "media_status": (
+                        "unverified"
+                        if source == "rose" and msgtype != Types.TEXT
+                        else "ok"
+                    ),
+                    "media_error": None,
                 },
             )
 
@@ -53,11 +63,53 @@ class Filters(MongoDB):
 
     def get_all_filters(self, chat_id: int):
         with INSERTION_LOCK:
-            curr = self.find_all({"chat_id": chat_id})
+            # Watcher needs keywords only; don't haul reply text/fileids.
+            curr = list(
+                self.collection.find({"chat_id": chat_id}, {"keyword": 1})
+            )
             if curr:
                 filter_list = {i["keyword"] for i in curr}
                 return list(filter_list)
             return []
+
+    def get_all_filter_docs(self, chat_id: int):
+        with INSERTION_LOCK:
+            return self.find_all({"chat_id": chat_id}) or []
+
+    def mark_media_status(self, chat_id: int, keyword: str, status: str, error=None):
+        """Set media_status; return True only if it changed."""
+        with INSERTION_LOCK:
+            doc = self.find_one({"chat_id": chat_id, "keyword": keyword})
+            if not doc or doc.get("media_status") == status:
+                return False
+            self.update(
+                {"_id": doc["_id"]},
+                {"media_status": status, "media_error": error},
+            )
+            return True
+
+    def update_filter_media(self, chat_id: int, keyword: str, msgtype, fileid, caption=None):
+        """Re-save a filter's media under Gojo, keeping keyword/aliases."""
+        with INSERTION_LOCK:
+            doc = self.find_one({"chat_id": chat_id, "keyword": keyword})
+            if not doc:
+                for cand in self.find_all({"chat_id": chat_id}) or []:
+                    if keyword in (cand.get("keyword") or "").split("|"):
+                        doc = cand
+                        break
+            if not doc:
+                return False
+            changes = {
+                "msgtype": msgtype,
+                "fileid": fileid,
+                "source": "gojo",
+                "media_status": "ok",
+                "media_error": None,
+            }
+            if caption:
+                changes["filter_reply"] = caption
+            self.update({"_id": doc["_id"]}, changes)
+            return doc["keyword"]
 
     def rm_filter(self, chat_id: int, keyword: str):
         with INSERTION_LOCK:

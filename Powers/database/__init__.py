@@ -35,6 +35,7 @@ HOT_INDEXES = {
     "notes": [[("chat_id", 1), ("note_name", 1)], "hash"],
     "chat_warns": [[("chat_id", 1), ("user_id", 1)]],
     "flood": ["chat_id"],
+    "federations": ["chats", "name"],
 }
 
 _ENSURED_INDEXES = set()

@@ -28,7 +28,27 @@ class Greetings(MongoDB):
 
     def get_current_cleanservice_settings(self):
         with INSERTION_LOCK:
-            return self.chat_info["cleanservice"]
+            return self.chat_info.get("cleanservice", False)
+
+    def get_cleanservice_types(self):
+        with INSERTION_LOCK:
+            return dict(self.chat_info.get("cleanservice_types") or {})
+
+    def should_clean_service(self, kind: str):
+        with INSERTION_LOCK:
+            types = self.chat_info.get("cleanservice_types") or {}
+            if kind in types:
+                return bool(types[kind])
+            return bool(self.chat_info.get("cleanservice", False))
+
+    def set_cleanservice_type(self, kind: str, status: bool):
+        with INSERTION_LOCK:
+            types = dict(self.chat_info.get("cleanservice_types") or {})
+            types[kind] = status
+            self.chat_info["cleanservice_types"] = types
+            return self.update(
+                {"_id": self.chat_id}, {"cleanservice_types": types}
+            )
 
     def get_current_cleanwelcome_settings(self):
         with INSERTION_LOCK:
@@ -145,6 +165,7 @@ class Greetings(MongoDB):
                 "cleangoodbye_id": None,
                 "cleangoodbye": False,
                 "cleanservice": False,
+                "cleanservice_types": {},
                 "goodbye_text": "Sad to see you leaving {first}.\nTake Care!",
                 "welcome_text": "Hey {first}, welcome to {chatname}!",
                 "welcome": True,

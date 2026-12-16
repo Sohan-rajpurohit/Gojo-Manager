@@ -12,7 +12,7 @@ from Powers.bot_class import Gojo
 from Powers.database.antispam_db import ANTISPAM_BANNED, GBan
 from Powers.database.approve_db import Approve
 from Powers.database.blacklist_db import Blacklist
-from Powers.database.group_blacklist import BLACKLIST_CHATS
+from Powers.database.group_blacklist import BLACKLIST_CHATS, GroupBlacklist
 from Powers.database.pins_db import Pins
 from Powers.database.warns_db import Warns, WarnSettings
 from Powers.utils.caching import ADMIN_CACHE, admin_cache_reload
@@ -21,6 +21,19 @@ from Powers.utils.regex_utils import regex_searcher
 
 # Initialise
 gban_db = GBan()
+_group_blacklist_db = GroupBlacklist()
+
+
+def _is_gbanned(_, __, m: Message):
+    return bool(
+        m.from_user
+        and m.from_user.id in ANTISPAM_BANNED
+        and m.from_user.id not in SUPPORT_STAFF
+    )
+
+
+def _is_blacklisted_chat(_, __, m: Message):
+    return bool(m.chat and m.chat.id in BLACKLIST_CHATS)
 
 
 @Gojo.on_message(filters.linked_channel)
@@ -171,7 +184,7 @@ async def bl_watcher(_, m: Message):
 
 
 
-@Gojo.on_message(filters.user(list(ANTISPAM_BANNED)) & filters.group)
+@Gojo.on_message(filters.create(_is_gbanned) & filters.group & ~filters.bot, group=-5)
 async def gban_watcher(c: Gojo, m: Message):
     from Powers import SUPPORT_GROUP
     
@@ -188,7 +201,7 @@ async def gban_watcher(c: Gojo, m: Message):
     if _banned:
         try:
             await m.chat.ban_member(m.from_user.id)
-            await m.delete(m.id)  # Delete users message!
+            await m.delete()
             user_gbanned = await mention_html(m.from_user.first_name, m.from_user.id)
             await m.reply_text(
                 text=f"""This user ({user_gbanned}) has been banned globally!
@@ -196,6 +209,7 @@ async def gban_watcher(c: Gojo, m: Message):
       To get unbanned, appeal at @{SUPPORT_GROUP}"""
             )
             LOGGER.info(f"Banned user {m.from_user.id} in {m.chat.id} due to antispam")
+            m.stop_propagation()
             return
         except (ChatAdminRequired, UserAdminInvalid):
             # Bot not admin in group and hence cannot ban users!
@@ -214,7 +228,7 @@ async def gban_watcher(c: Gojo, m: Message):
 
 
 
-@Gojo.on_message(filters.chat(BLACKLIST_CHATS))
+@Gojo.on_message(filters.create(_is_blacklisted_chat), group=-6)
 async def bl_chats_watcher(c: Gojo, m: Message):
     from Powers import SUPPORT_GROUP
 

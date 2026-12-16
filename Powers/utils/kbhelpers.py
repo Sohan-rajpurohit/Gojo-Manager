@@ -1,6 +1,25 @@
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 
+_LABELS = {
+    "advanced_antispam": "Anti-Spam",
+    "group_settings": "Settings",
+    "pm_management": "PM Connect",
+    "rose_import": "Rose Import",
+    "settings_export": "Backup",
+    "scheduled_messages": "Schedules",
+    "audit_logging": "Audit Log",
+    "devs": "Dev",
+    "pins": "Pins",
+    "purges": "Purge",
+    "warnings": "Warnings",
+}
+
+
+def _label(slug):
+    return _LABELS.get(slug, slug.replace("_", " ").title())
+
+
 def ikb(rows=None, back=False, todo="start_back"):
     """
     rows = pass the rows
@@ -10,31 +29,20 @@ def ikb(rows=None, back=False, todo="start_back"):
     if rows is None:
         rows = []
     lines = []
-    try:
-        for row in rows:
-            line = []
-            for button in row:
-                btn_text = button.split(".")[1].capitalize()
-                button = btn(btn_text, button)  # InlineKeyboardButton
-                line.append(button)
-            lines.append(line)
-    except AttributeError:
-        for row in rows:
-            line = []
-            for button in row:
-                button = btn(*button)  # Will make the kb which don't have "." in them
-                line.append(button)
-            lines.append(line)
-    except TypeError:
-        # make a code to handel that error
+    for row in rows:
+        # A flat row of tuples is a single keyboard row.
+        if isinstance(row, tuple):
+            row = [row]
         line = []
-        for button in rows:
-            button = btn(*button)  # InlineKeyboardButton
-            line.append(button)
+        for button in row:
+            if isinstance(button, str):
+                slug = button.split(".", 1)[1] if "." in button else button
+                line.append(btn(_label(slug), button))
+            else:
+                line.append(btn(*button))
         lines.append(line)
-    if back: 
-        back_btn = [(btn("« Back", todo))]
-        lines.append(back_btn)
+    if back:
+        lines.append([btn("« Back", todo)])
     return InlineKeyboardMarkup(inline_keyboard=lines)
 
 

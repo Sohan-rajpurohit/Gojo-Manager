@@ -8,6 +8,7 @@ from pyrogram.types import (CallbackQuery, InlineKeyboardButton,
 from Powers import HELP_COMMANDS, LOGGER
 from Powers.bot_class import Gojo
 from Powers.database.disable_db import Disabling
+from Powers.utils.pm_manager import resolve_confirm_chat
 from Powers.utils.custom_filters import (admin_filter, can_change_filter,
                                          command, owner_filter)
 
@@ -120,10 +121,10 @@ async def rm_alldisbl(_, m: Message):
             [
                 [
                     InlineKeyboardButton(
-                        "Confirm",
+                        "✅ Enable all",
                         callback_data="enableallcmds",
                     ),
-                    InlineKeyboardButton("Cancel", callback_data="close_admin"),
+                    InlineKeyboardButton("❌ Cancel", callback_data="close_admin"),
                 ],
             ],
         ),
@@ -132,22 +133,19 @@ async def rm_alldisbl(_, m: Message):
 
 
 @Gojo.on_callback_query(filters.regex("^enableallcmds$"))
-async def enablealll(_, q: CallbackQuery):
+async def enablealll(c: Gojo, q: CallbackQuery):
     user_id = q.from_user.id
-    user_status = (await q.message.chat.get_member(user_id)).status
+    chat_id, user_status = await resolve_confirm_chat(c, q)
+    if chat_id is None:
+        await q.answer("I could not find the group this belongs to. Please reconnect it in PM.", show_alert=True)
+        return
     if user_status not in {CMS.OWNER, CMS.ADMINISTRATOR}:
-        await q.answer(
-            "You're not even an admin, don't try this explosive shit!",
-            show_alert=True,
-        )
+        await q.answer("Only group admins can use this.", show_alert=True)
         return
     if user_status != CMS.OWNER:
-        await q.answer(
-            "You're just an admin, not owner\nStay in your limits!",
-            show_alert=True,
-        )
+        await q.answer("Only the group owner can confirm this.", show_alert=True)
         return
-    db = Disabling(q.message.chat.id)
+    db = Disabling(chat_id)
     db.rm_all_disabled()
     LOGGER.info(f"{user_id} enabled all in {q.message.chat.id}")
     await q.message.edit_text("Enabled all!")
