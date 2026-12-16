@@ -244,13 +244,17 @@ async def get_help_msg(m: Message or CallbackQuery, help_option: str):
         LOGGER.info(
             f"{m.from_user.id} fetched help for {help_option} in {m.chat.id}",
         )
+    elif help_option and help_option not in {"help", "commands", "start_help"}:
+        # Unknown topic: let the caller reply plainly instead of
+        # silently showing the generic help menu.
+        return None, None
     else:
         if isinstance(m,CallbackQuery):
             mes = m.message
         else:
             mes = m
         help_msg = f"""
-Hey **[{mes.from_user.first_name}](http://t.me/{mes.from_user.username})**!I am Gojo  Saturo Manager✨.
+Hey **[{mes.from_user.first_name}](http://t.me/{mes.from_user.username})**!I am Gojo Satoru Manager✨.
 I'm here to help you manage your groups!
 Commands available:
 × /start: Start the bot

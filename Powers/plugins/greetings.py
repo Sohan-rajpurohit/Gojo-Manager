@@ -128,7 +128,7 @@ async def cleanservice(_, m: Message):
         for kind in kinds:
             state = types.get(kind, legacy)
             lines.append(f"• {kind}: {'on' if state else 'off'}")
-        lines.append("\nUsage: /cleanservice on|off, or /cleanservice <type> on|off")
+        lines.append("\nUsage: /cleanservice on|off, or /cleanservice &lt;join|left|pin|title|photo|other&gt; on|off")
         await m.reply_text("\n".join(lines))
         return
     if args[0].lower() in {"on", "off"} and len(args) == 1:
@@ -143,7 +143,7 @@ async def cleanservice(_, m: Message):
         db.set_cleanservice_type(kind, status)
         await m.reply_text(f"Clean service for {kind} turned {'on' if status else 'off'}.")
         return
-    await m.reply_text("Usage: /cleanservice on|off, or /cleanservice <join|left|pin|title|photo|other> on|off")
+    await m.reply_text("Usage: /cleanservice on|off, or /cleanservice &lt;join|left|pin|title|photo|other&gt; on|off")
 
 
 @Gojo.on_message(command("setwelcome") & admin_filter & bot_admin_filter)

@@ -134,6 +134,11 @@ async def start(c: Gojo, m: Message):
             help_msg, help_kb = await get_help_msg(m, help_option)
 
             if not help_msg:
+                await m.reply_text(
+                    f"I don't have a help section called <code>{help_option}</code>. "
+                    "Use /help to see all sections.",
+                    quote=True,
+                )
                 return
             elif help_msg:
                 await m.reply_photo(
